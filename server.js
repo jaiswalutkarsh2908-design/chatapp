@@ -7,8 +7,10 @@ const HOST = process.env.HOST || "0.0.0.0";
 const SECRET = process.env.JWT_SECRET || "dev-only-change-me";
 if (!process.env.JWT_SECRET) console.warn("WARNING: Set JWT_SECRET before deploying to production.");
 
-const db = new Database(process.env.DB_PATH || "chat.db");
+const dbPath = path.resolve(process.env.DB_PATH || path.join(__dirname, "chat.db"));
+const db = new Database(dbPath);
 db.exec(`
+PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL, status TEXT NOT NULL, upd INTEGER NOT NULL);
@@ -27,6 +29,7 @@ addColumn("messages", "group_id", "INTEGER");
 addColumn("messages", "file_id", "TEXT");
 addColumn("messages", "edited_at", "INTEGER");
 addColumn("messages", "deleted_at", "INTEGER");
+addColumn("messages", "reply_to", "TEXT");
 db.exec("CREATE INDEX IF NOT EXISTS idx_group_upd ON messages(group_id,upd)");
 
 const bump = () => { db.prepare("UPDATE meta SET v=v+1 WHERE k='seq'").run(); return Number(db.prepare("SELECT v FROM meta WHERE k='seq'").get().v); };
@@ -39,13 +42,22 @@ const member = (groupId, userId) => !!db.prepare("SELECT 1 FROM group_members WH
 const reactionRows = (messageId, uid) => db.prepare(`
 SELECT emoji, COUNT(*) AS count, MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS mine
 FROM reactions WHERE message_id=? GROUP BY emoji`).all(uid, messageId).map(r => ({ emoji: r.emoji, count: r.count, mine: !!r.mine }));
+const replyPreview = replyId => {
+  if (!replyId) return null;
+  const r = db.prepare(`
+    SELECT m.id,m.from_id,m.text,m.deleted_at,a.filename AS file_name
+    FROM messages m LEFT JOIN attachments a ON a.id=m.file_id WHERE m.id=?`).get(replyId);
+  return r ? { id: r.id, from_id: r.from_id, text: r.deleted_at ? "" : r.text, file_name: r.deleted_at ? null : r.file_name, deleted_at: r.deleted_at } : null;
+};
 const forUser = (row, uid) => ({
   ...row,
   ...(row.file_id ? db.prepare("SELECT filename AS file_name,mime AS file_mime,size AS file_size FROM attachments WHERE id=?").get(row.file_id) : {}),
-  reactions: reactionRows(row.id, uid)
+  reactions: reactionRows(row.id, uid),
+  reply: replyPreview(row.reply_to)
 });
 
 const app = express();
+app.set("trust proxy", 1);
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "uploads"));
 fs.mkdirSync(uploadDir, { recursive: true });
 const storage = multer.diskStorage({
@@ -68,6 +80,12 @@ app.get("/health", (req, res) => res.status(200).json({ ok: true }));
 const tries = new Map();
 const limited = (req, res, next) => {
   const k = req.ip, now = Date.now(), t = (tries.get(k) || []).filter(x => now - x < 600000);
+  if (tries.size > 1000) {
+    for (const [ip, list] of tries) {
+      const active = list.filter(x => now - x < 600000);
+      if (active.length) tries.set(ip, active); else tries.delete(ip);
+    }
+  }
   if (t.length >= 20) return res.status(429).json({ error: "Too many attempts. Please try again in 10 minutes." });
   t.push(now); tries.set(k, t); next();
 };
@@ -85,6 +103,16 @@ const saveAttachment = (file, uid) => {
   db.prepare("INSERT INTO attachments(id,owner_id,filename,mime,size,disk_name,created_at) VALUES(?,?,?,?,?,?,?)")
     .run(id, uid, String(file.originalname || "attachment").replace(/[\\/\0-\x1f\x7f]/g, "_").slice(0, 180) || "attachment", file.mimetype, file.size, file.filename, Date.now());
   return id;
+};
+const cleanupUnusedAttachment = id => {
+  if (!id) return;
+  const stillUsed = db.prepare("SELECT 1 FROM messages WHERE file_id=? UNION SELECT 1 FROM users WHERE avatar_id=? LIMIT 1").get(id, id);
+  if (stillUsed) return;
+  const att = db.prepare("SELECT disk_name FROM attachments WHERE id=?").get(id);
+  if (att) {
+    fs.unlink(path.join(uploadDir, att.disk_name), () => {});
+    db.prepare("DELETE FROM attachments WHERE id=?").run(id);
+  }
 };
 
 app.post("/api/register", limited, (req, res) => {
@@ -124,8 +152,10 @@ app.post("/api/me/avatar", auth, saveUpload, (req, res) => {
     fs.unlinkSync(req.file.path);
     return res.status(400).json({ error: "Profile photos must be images up to 2 MB." });
   }
+  const prev = db.prepare("SELECT avatar_id FROM users WHERE id=?").get(req.uid);
   const id = saveAttachment(req.file, req.uid);
   db.prepare("UPDATE users SET avatar_id=? WHERE id=?").run(id, req.uid);
+  if (prev && prev.avatar_id && prev.avatar_id !== id) cleanupUnusedAttachment(prev.avatar_id);
   const profile = pub(userById(req.uid));
   io.emit("profileChanged", profile);
   res.json(profile);
@@ -155,10 +185,10 @@ app.get("/api/groups", auth, (req, res) => {
 app.post("/api/groups", auth, (req, res) => {
   const body = req.body || {}, name = String(body.name || "").trim(), handles = Array.isArray(body.members) ? body.members : [];
   if (!name || name.length > 60) return res.status(400).json({ error: "Group name must be between 1 and 60 characters." });
-  if (handles.length < 1 || handles.length > 49) return res.status(400).json({ error: "Add between 1 and 49 other members." });
-  const users = [...new Set(handles.map(x => String(x).trim().replace(/^@/, "").toLowerCase()).filter(Boolean))]
-    .map(username => db.prepare("SELECT id FROM users WHERE username=?").get(username)).filter(Boolean);
-  if (users.length !== new Set(handles.map(x => String(x).trim().replace(/^@/, "").toLowerCase()).filter(Boolean)).size) {
+  const cleanHandles = [...new Set(handles.map(x => String(x).trim().replace(/^@/, "").toLowerCase()).filter(Boolean))];
+  if (cleanHandles.length < 1 || cleanHandles.length > 49) return res.status(400).json({ error: "Add between 1 and 49 other members." });
+  const users = cleanHandles.map(username => db.prepare("SELECT id FROM users WHERE username=?").get(username)).filter(Boolean);
+  if (users.length !== cleanHandles.length) {
     return res.status(400).json({ error: "One or more usernames were not found. Check the names and try again." });
   }
   if (users.some(u => u.id === req.uid)) return res.status(400).json({ error: "You are already included in the group." });
@@ -169,13 +199,20 @@ app.post("/api/groups", auth, (req, res) => {
   notifyGroup(r.lastInsertRowid);
   res.status(201).json(groupInfo(r.lastInsertRowid));
 });
+app.get("/api/groups/:id/messages", auth, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || !member(id, req.uid)) return res.status(403).json({ error: "You are not a member of this group." });
+  const rows = db.prepare("SELECT * FROM messages WHERE group_id=? ORDER BY ts DESC LIMIT 200").all(id).reverse();
+  res.json(rows.map(r => forUser(r, req.uid)));
+});
 app.post("/api/groups/:id/members", auth, (req, res) => {
   const id = Number(req.params.id), body = req.body || {}, user = db.prepare("SELECT id FROM users WHERE username=?").get(String(body.username || "").trim().replace(/^@/, "").toLowerCase());
   const current = db.prepare("SELECT role FROM group_members WHERE group_id=? AND user_id=?").get(id, req.uid);
   if (!current) return res.status(403).json({ error: "You are not a member of this group." });
   if (current.role !== "admin") return res.status(403).json({ error: "Only a group admin can add members." });
   if (!user) return res.status(404).json({ error: "Username not found." });
-  if (!member(id, user.id) && db.prepare("SELECT COUNT(*) AS n FROM group_members WHERE group_id=?").get(id).n >= 50) return res.status(400).json({ error: "Groups can have up to 50 members." });
+  if (member(id, user.id)) return res.status(409).json({ error: "That user is already in this group." });
+  if (db.prepare("SELECT COUNT(*) AS n FROM group_members WHERE group_id=?").get(id).n >= 50) return res.status(400).json({ error: "Groups can have up to 50 members." });
   db.prepare("INSERT OR IGNORE INTO group_members(group_id,user_id,role,joined_at) VALUES(?,?,?,?)").run(id, user.id, "member", Date.now());
   notifyGroup(id);
   res.json(groupInfo(id));
@@ -189,7 +226,21 @@ app.delete("/api/groups/:id/members/me", auth, (req, res) => {
   if (nextAdmin && current.role === "admin") db.prepare("UPDATE group_members SET role='admin' WHERE group_id=? AND user_id=?").run(id, nextAdmin.user_id);
   if (!nextAdmin) db.prepare("DELETE FROM groups WHERE id=?").run(id);
   notifyGroup(id);
+  io.to("u:" + req.uid).emit("groupsChanged");
   res.status(204).end();
+});
+app.delete("/api/groups/:id/members/:userId", auth, (req, res) => {
+  const id = Number(req.params.id), targetId = Number(req.params.userId);
+  if (!Number.isInteger(targetId)) return res.status(400).json({ error: "Invalid member." });
+  const current = db.prepare("SELECT role FROM group_members WHERE group_id=? AND user_id=?").get(id, req.uid);
+  if (!current) return res.status(403).json({ error: "You are not a member of this group." });
+  if (current.role !== "admin") return res.status(403).json({ error: "Only a group admin can remove members." });
+  if (targetId === req.uid) return res.status(400).json({ error: "Use Leave group to remove yourself." });
+  if (!member(id, targetId)) return res.status(404).json({ error: "User is not in this group." });
+  db.prepare("DELETE FROM group_members WHERE group_id=? AND user_id=?").run(id, targetId);
+  notifyGroup(id);
+  io.to("u:" + targetId).emit("groupsChanged");
+  res.json(groupInfo(id));
 });
 
 const canReadAttachment = (id, uid) => !!db.prepare(`
@@ -270,10 +321,29 @@ io.on("connection", s => {
     if (groupId) {
       if (!member(groupId, me)) return cb({ ok: false });
     } else if (!Number.isInteger(to) || to === me || !db.prepare("SELECT 1 FROM users WHERE id=?").get(to)) return cb({ ok: false });
-    db.prepare(`INSERT INTO messages(id,from_id,to_id,text,ts,status,upd,group_id,file_id,edited_at,deleted_at)
-      VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL)`).run(m.id, me, groupId ? me : to, text, Date.now(), "sent", bump(), groupId, m.file_id || null);
+    let replyTo = m.reply_to && typeof m.reply_to === "string" && m.reply_to.length <= 64 ? m.reply_to : null;
+    if (replyTo) {
+      const ref = getMsg(replyTo);
+      const sameConv = ref && (groupId ? ref.group_id === groupId : !ref.group_id && ((ref.from_id === me && ref.to_id === to) || (ref.from_id === to && ref.to_id === me)));
+      if (!sameConv) replyTo = null;
+    }
+    db.prepare(`INSERT INTO messages(id,from_id,to_id,text,ts,status,upd,group_id,file_id,edited_at,deleted_at,reply_to)
+      VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,?)`).run(m.id, me, groupId ? me : to, text, Date.now(), "sent", bump(), groupId, m.file_id || null, replyTo);
     const row = getMsg(m.id);
     push(row); cb({ ok: true, row: forUser(row, me) });
+  });
+  s.on("typing", d => {
+    if (!d) return;
+    const typing = !!d.typing;
+    if (d.group_id) {
+      const gid = Number(d.group_id);
+      if (!Number.isInteger(gid) || !member(gid, me)) return;
+      for (const { user_id: uid } of db.prepare("SELECT user_id FROM group_members WHERE group_id=? AND user_id!=?").all(gid, me)) {
+        io.to("u:" + uid).emit("typing", { from: me, group_id: gid, typing });
+      }
+    } else if (Number.isInteger(d.to) && d.to !== me) {
+      io.to("u:" + d.to).emit("typing", { from: me, typing });
+    }
   });
   s.on("status", d => {
     if (!d || !Array.isArray(d.ids) || !["delivered", "read"].includes(d.status)) return;
@@ -292,19 +362,27 @@ io.on("connection", s => {
   });
   s.on("delete", (d, cb) => {
     const r = d && getMsg(String(d.id));
-    if (!r || r.from_id !== me || r.deleted_at || Date.now() - r.ts > 15 * 60 * 1000) return cb && cb({ ok: false, error: "Messages can only be deleted within 15 minutes." });
+    if (!r || r.from_id !== me || !messageRecipient(r, me) || r.deleted_at) return cb && cb({ ok: false, error: "This message could not be deleted." });
+    if (Date.now() - r.ts > 15 * 60 * 1000) return cb && cb({ ok: false, error: "Messages can only be deleted within 15 minutes." });
+    const oldFileId = r.file_id;
     db.prepare("UPDATE messages SET text='',file_id=NULL,deleted_at=?,upd=? WHERE id=?").run(Date.now(), bump(), r.id);
+    if (oldFileId) cleanupUnusedAttachment(oldFileId);
     const updated = getMsg(r.id); push(updated); if (cb) cb({ ok: true });
   });
   s.on("react", (d, cb) => {
     const r = d && getMsg(String(d.id)), emoji = String(d && d.emoji || "");
-    if (!r || !messageRecipient(r, me) || !["👍", "❤️", "😂", "😮", "😢", "🙏"].includes(emoji)) return cb && cb({ ok: false });
+    if (!r || r.deleted_at || !messageRecipient(r, me) || !["👍", "❤️", "😂", "😮", "😢", "🙏"].includes(emoji)) return cb && cb({ ok: false });
     const existing = db.prepare("SELECT 1 FROM reactions WHERE message_id=? AND user_id=? AND emoji=?").get(r.id, me, emoji);
     if (existing) db.prepare("DELETE FROM reactions WHERE message_id=? AND user_id=? AND emoji=?").run(r.id, me, emoji);
     else db.prepare("INSERT INTO reactions(message_id,user_id,emoji) VALUES(?,?,?)").run(r.id, me, emoji);
-    push(r); if (cb) cb({ ok: true });
+    db.prepare("UPDATE messages SET upd=? WHERE id=?").run(bump(), r.id);
+    push(getMsg(r.id)); if (cb) cb({ ok: true });
   });
-  s.on("sig", d => { if (d && Number.isInteger(d.to)) io.to("u:" + d.to).emit("sig", { ...d, from: me }); });
+  s.on("sig", d => {
+    if (!d || !Number.isInteger(d.to) || d.to === me || typeof d.t !== "string") return;
+    if (d.t === "offer" && !isOn(d.to)) return s.emit("sig", { t: "offline", from: d.to });
+    io.to("u:" + d.to).emit("sig", { ...d, from: me });
+  });
   s.on("disconnect", () => { if (!isOn(me)) io.emit("pres", { id: me, on: false }); });
 });
 

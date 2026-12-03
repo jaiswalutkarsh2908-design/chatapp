@@ -1,7 +1,8 @@
 # ChatApp
 
 A WhatsApp-style chat app with user accounts and profiles, private and group messaging,
-image/file sharing, message edit/delete, emoji reactions, delivery/read receipts, online
+replies/quotes, typing indicators, voice notes, image/file sharing, message edit/delete,
+emoji reactions, in-chat search, dark/light theme toggle, delivery/read receipts, online
 status, browser notifications, voice and video calls (WebRTC), and SQLite storage.
 
 Attachments are limited to 15 MB. Supported types include images, selected audio/video
