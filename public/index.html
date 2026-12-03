@@ -660,7 +660,7 @@ function render(force){
     sig=s1;
     const empty=results===null
       ?"No chats yet. Ask the other person to sign up on this website, then search for their username above."
-      :searchPending?"Searching…":searchError?esc(searchError):"No users found (enter at least 2 characters).";
+      :searchPending?"Searching…":searchError?esc(searchError):"No matching users. Check the username or ask them to sign up first.";
     $("#list").innerHTML=items.length?items.map(x=>{
       const title=x.kind==="group"?x.group.name:nameOf(x.i);
       const active=x.kind==="group"?activeGroup===x.i:!activeGroup&&peer===x.i;
