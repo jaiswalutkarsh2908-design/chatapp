@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: chatapp
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: /var/data/chat.db
+    disk:
+      name: chat-data
+      mountPath: /var/data
+      sizeGB: 1

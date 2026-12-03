@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChatApp</title>
+<style>
+:root{--bg:#f0f2f5;--panel:#fff;--text:#111b21;--muted:#667781;--accent:#00a884;--mine:#d9fdd3;--theirs:#fff;--line:#e9edef;--chatbg:#efeae2;--blue:#53bdeb;--warn:#fff3cd;--warnt:#664d03;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0b141a;--panel:#111b21;--text:#e9edef;--muted:#8696a0;--mine:#005c4b;--theirs:#202c33;--line:#222d34;--chatbg:#0b141a;--warn:#3d3200;--warnt:#ffda6a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 12px;background:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:transparent;color:var(--text);padding:6px 10px;font-size:18px}
+input{font:inherit;color:var(--text)}
+#app{display:grid;grid-template-columns:320px 1fr;height:100%;max-width:1200px;margin:0 auto;background:var(--panel)}
+#side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#q{margin:8px 12px;padding:9px 12px;border:1px solid var(--line);border-radius:20px;background:var(--bg)}
+#list{overflow-y:auto;flex:1}
+.ct{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.ct.on,.ct:hover{background:var(--bg)}
+.av{width:42px;height:42px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none;position:relative}
+.dot{position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#2ecc71;border:2px solid var(--panel)}
+.ct .m{flex:1;min-width:0}.ct .n{display:flex;justify-content:space-between;font-weight:600}
+.ct .p{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd{background:var(--accent);color:#fff;border-radius:10px;font-size:12px;padding:1px 7px}
+#main{display:flex;flex-direction:column;min-height:0;min-width:0}
+#msgs{flex:1;overflow-y:auto;padding:12px;background:var(--chatbg);display:flex;flex-direction:column;gap:4px}
+.b{max-width:75%;padding:6px 9px;border-radius:8px;background:var(--theirs);align-self:flex-start;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.12)}
+.b.me{background:var(--mine);align-self:flex-end}
+.b small{display:block;text-align:right;color:var(--muted);font-size:11px;margin-top:2px}
+.rd{color:var(--blue)}
+#bar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+#bar input{flex:1;border:1px solid var(--line);border-radius:20px;padding:10px 14px;background:var(--bg);min-width:0}
+#net{padding:6px 12px;font-size:13px;text-align:center;background:var(--warn);color:var(--warnt);display:none}
+#empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px}
+#back{display:none}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.ov.on{display:flex}
+.card{background:var(--panel);border-radius:14px;padding:20px;width:100%;max-width:420px;text-align:center}
+.card input{width:100%;padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#err{color:#e74c3c;min-height:20px;font-size:14px}
+#call .card{max-width:520px;position:relative}
+#rv{width:100%;max-height:50vh;background:#000;border-radius:10px}
+#lv{width:96px;position:absolute;right:28px;top:90px;border-radius:8px;background:#000}
+.row{display:flex;gap:10px;justify-content:center;margin-top:14px}.red{background:#e74c3c}
+@media (max-width:700px){#app{grid-template-columns:1fr}#main{display:none}#app.open #side{display:none}#app.open #main{display:flex}#back{display:inline-block}.b{max-width:85%}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="hd"><b id="meName"></b><span><button class="ghost" id="out" title="Logout">⎋</button></span></div>
+    <div id="net">Aap offline hain. Message save hain, net aate hi bhej diye jayenge.</div>
+    <input id="q" placeholder="Username ya naam se dhundhiye…" autocomplete="off">
+    <div id="list"></div>
+  </aside>
+  <section id="main">
+    <div id="empty">Upar search karke kisi ko dhundhiye aur chat shuru kijiye.</div>
+    <div class="hd" id="chd" style="display:none">
+      <span style="display:flex;align-items:center;gap:8px"><button class="ghost" id="back">←</button><b id="peerName"></b><small id="peerSt" style="color:var(--muted)"></small></span>
+      <span><button class="ghost" id="vc" title="Voice call">📞</button><button class="ghost" id="vd" title="Video call">🎥</button></span>
+    </div>
+    <div id="msgs" style="display:none"></div>
+    <form id="bar" style="display:none"><input id="txt" placeholder="Message likhiye..." autocomplete="off"><button type="submit">Bhejo</button></form>
+  </section>
+</div>
+
+<div class="ov" id="login"><div class="card">
+  <h2 id="lt">Login</h2>
+  <input id="un" placeholder="Username" autocapitalize="none"><input id="nm" placeholder="Aapka naam" style="display:none"><input id="pw" type="password" placeholder="Password">
+  <div id="err"></div>
+  <button id="go" style="width:100%">Login</button>
+  <p style="font-size:14px;color:var(--muted)"><a href="#" id="sw" style="color:var(--accent)">Naya account banayein</a></p>
+</div></div>
+
+<div class="ov" id="call"><div class="card">
+  <h3 id="cTitle"></h3><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
+  <div class="row"><button id="acc">Uthao</button><button id="mute" class="ghost" style="border:1px solid var(--line)">🎤 Mute</button><button id="end" class="red">Kaato</button></div>
+</div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x?JSON.parse(x):null}if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
+let tok=ls("tok"),me=ls("me"),sock,peer=null,msgs={},users={},since=0,online=new Set(),results=null,reg=false,sig="";
+
+async function api(p,body){
+  const r=await fetch(p,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Error");return j;
+}
+/* ---- auth ---- */
+$("#sw").onclick=e=>{e.preventDefault();reg=!reg;$("#nm").style.display=reg?"":"none";$("#lt").textContent=reg?"Naya account":"Login";$("#go").textContent=reg?"Account banayein":"Login";$("#sw").textContent=reg?"Pehle se account hai? Login":"Naya account banayein";$("#err").textContent=""};
+$("#go").onclick=async()=>{
+  try{
+    const j=await api(reg?"/api/register":"/api/login",{username:$("#un").value,name:$("#nm").value,password:$("#pw").value});
+    tok=j.token;me=j.user;ls("tok",tok);ls("me",me);boot();
+  }catch(e){$("#err").textContent=e.message}
+};
+$("#pw").onkeydown=e=>{if(e.key==="Enter")$("#go").click()};
+$("#out").onclick=()=>{if(sock)sock.disconnect();ls("tok",null);ls("me",null);location.reload()};
+if(tok&&me)boot();else $("#login").classList.add("on");
+
+/* ---- local cache + sync ---- */
+const save=()=>ls("data:"+me.id,{msgs,users,since});
+function boot(){
+  $("#login").classList.remove("on");$("#meName").textContent="👤 "+me.name;
+  const d=ls("data:"+me.id);if(d){msgs=d.msgs||{};users=d.users||{};since=d.since||0}
+  sock=io({auth:{token:tok}});
+  sock.on("connect",()=>{
+    sock.emit("sync",since,rows=>{rows.forEach(up);flush();ackDelivered();render(true)});
+    tick();
+  });
+  sock.on("disconnect",tick);
+  sock.on("connect_error",e=>{if(e.message==="auth"){ls("tok",null);location.reload()}tick()});
+  sock.on("online",a=>{online=new Set(a);render()});
+  sock.on("pres",p=>{p.on?online.add(p.id):online.delete(p.id);render()});
+  sock.on("msg",r=>{up(r);ackDelivered();render()});
+  sock.on("sig",onSig);
+  addEventListener("online",()=>sock.connect());addEventListener("offline",tick);
+  document.addEventListener("visibilitychange",()=>{markRead()});
+  render(true);
+}
+const isOn=()=>sock&&sock.connected&&navigator.onLine;
+function tick(){$("#net").style.display=isOn()?"none":"block";render()}
+function up(r){
+  const peerId=r.from_id===me.id?r.to_id:r.from_id;
+  msgs[r.id]={id:r.id,from:r.from_id,to:r.to_id,text:r.text,ts:r.ts,status:r.status};
+  if(r.upd>since)since=r.upd;
+  if(!users[peerId]){users[peerId]={id:peerId,name:"…"};api("/api/users?ids="+peerId).then(a=>{if(a[0]){users[peerId]=a[0];save();render(true)}}).catch(()=>{})}
+  save();
+}
+function ackDelivered(){
+  const ids=Object.values(msgs).filter(m=>m.to===me.id&&m.status==="sent").map(m=>m.id);
+  if(ids.length&&isOn())sock.emit("status",{ids,status:"delivered"});
+  markRead();
+}
+function markRead(){
+  if(!peer||document.hidden||!isOn())return;
+  const ids=Object.values(msgs).filter(m=>m.from===peer&&m.to===me.id&&m.status!=="read").map(m=>m.id);
+  if(ids.length)sock.emit("status",{ids,status:"read"});
+}
+/* ---- send (offline outbox = status "pending") ---- */
+function send(text){
+  const id=uuid();msgs[id]={id,from:me.id,to:peer,text,ts:Date.now(),status:"pending"};save();render(true);flush();
+}
+function flush(){
+  if(!isOn())return;
+  Object.values(msgs).filter(m=>m.status==="pending"&&m.from===me.id).sort((a,b)=>a.ts-b.ts).forEach(m=>{
+    sock.timeout(8000).emit("msg",{id:m.id,to:m.to,text:m.text},(err,res)=>{
+      if(err||!res)return;                       // retry hoga agle connect par
+      if(res.ok)up(res.row);else{delete msgs[m.id];save()}
+      render();
+    });
+  });
+}
+setInterval(()=>{if(isOn())flush()},5000);
+
+/* ---- UI ---- */
+const st=s=>s==="pending"?"⏱":s==="sent"?"✓":s==="delivered"?"✓✓":'<span class="rd">✓✓</span>';
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const nameOf=i=>(users[i]&&users[i].name)||"User";
+let qt;$("#q").oninput=()=>{
+  clearTimeout(qt);const v=$("#q").value.trim();
+  if(v.length<2){results=null;return render(true)}
+  qt=setTimeout(async()=>{try{results=await api("/api/users?q="+encodeURIComponent(v));render(true)}catch(e){}},300);
+};
+function render(force){
+  if(!me)return;
+  const a=Object.values(msgs),ids=new Set();a.forEach(m=>ids.add(m.from===me.id?m.to:m.from));
+  const items=results?results.map(u=>{users[u.id]=u;return{i:u.id,sub:"@"+u.username}}):[...ids].map(i=>{
+    const t=a.filter(m=>m.from===i||m.to===i).sort((x,y)=>x.ts-y.ts),l=t[t.length-1];
+    return{i,last:l,sub:l?l.text:"",un:t.filter(m=>m.from===i&&m.status!=="read").length}
+  }).sort((x,y)=>(y.last?y.last.ts:0)-(x.last?x.last.ts:0));
+  const s1=JSON.stringify([items.map(x=>[x.i,x.sub,x.un,online.has(x.i),nameOf(x.i)]),peer,!!results]);
+  if(s1!==sig||force){sig=s1;
+    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${results?"Koi nahi mila.":"Abhi koi chat nahi. Upar search karein."}</div>`;
+    document.querySelectorAll(".ct").forEach(e=>e.onclick=()=>openChat(Number(e.dataset.i)));
+  }
+  if(!peer)return;
+  const t=a.filter(m=>m.from===peer||m.to===peer).sort((x,y)=>x.ts-y.ts),box=$("#msgs"),s2=JSON.stringify(t.map(m=>[m.id,m.status]));
+  if(force||s2!==box.dataset.s){
+    const end=box.scrollHeight-box.scrollTop-box.clientHeight<80||force||!box.dataset.s;box.dataset.s=s2;
+    box.innerHTML=t.map(m=>`<div class="b ${m.from===me.id?"me":""}">${esc(m.text)}<small>${hm(m.ts)} ${m.from===me.id?st(m.status):""}</small></div>`).join("");
+    if(end)box.scrollTop=box.scrollHeight;
+  }
+  $("#peerName").textContent=nameOf(peer);$("#peerSt").textContent=online.has(peer)?" • online":" • offline";
+  $("#vc").disabled=$("#vd").disabled=!(isOn()&&online.has(peer)&&!pc);
+}
+function openChat(i){
+  peer=i;results=null;$("#q").value="";sig="";$("#msgs").dataset.s="";
+  $("#chd").style.display="flex";$("#msgs").style.display="flex";$("#bar").style.display="flex";$("#empty").style.display="none";
+  $("#app").classList.add("open");render(true);markRead();
+}
+$("#back").onclick=()=>{peer=null;sig="";$("#app").classList.remove("open");["#chd","#msgs","#bar"].forEach(s=>$(s).style.display="none");$("#empty").style.display="flex";render(true)};
+$("#bar").onsubmit=e=>{e.preventDefault();const v=$("#txt").value.trim();if(!v||!peer)return;$("#txt").value="";send(v)};
+
+/* ---- WebRTC calls ---- */
+let pc=null,stream=null,callPeer=null,offerMsg=null,iceBuf=[],callVideo=false,ice=[{urls:"stun:stun.l.google.com:19302"}];
+const say=m=>sock.emit("sig",{...m,to:callPeer});
+const showCall=(t,inc)=>{$("#cTitle").textContent=t;$("#acc").style.display=inc?"":"none";$("#mute").style.display=inc?"none":"";$("#call").classList.add("on")};
+function mkPC(){
+  pc=new RTCPeerConnection({iceServers:ice});
+  pc.onicecandidate=e=>e.candidate&&say({t:"ice",c:e.candidate.toJSON()});
+  pc.ontrack=e=>{$("#rv").srcObject=e.streams[0]};
+  pc.onconnectionstatechange=()=>{if(!pc)return;
+    if(pc.connectionState==="connected"){$("#cTitle").textContent="Call chalu: "+nameOf(callPeer);$("#mute").style.display=""}
+    if(["failed","closed"].includes(pc.connectionState))endCall(false)};
+  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  $("#lv").srcObject=stream;$("#lv").style.display=$("#rv").style.display=callVideo?"":"none";
+}
+async function media(v){try{return await navigator.mediaDevices.getUserMedia({audio:true,video:v})}catch(e){alert("Mic/camera permission nahi mili (HTTPS zaroori hai).");return null}}
+async function loadIce(){try{ice=await api("/api/ice")}catch(e){}}
+async function startCall(v){
+  if(!isOn()||pc||!peer)return;callPeer=peer;callVideo=v;await loadIce();
+  stream=await media(v);if(!stream){callPeer=null;return}
+  mkPC();showCall("Ring ho raha hai: "+nameOf(callPeer)+"…",false);
+  const o=await pc.createOffer();await pc.setLocalDescription(o);
+  say({t:"offer",sdp:{type:o.type,sdp:o.sdp},video:v});render(true);
+}
+$("#vc").onclick=()=>startCall(false);$("#vd").onclick=()=>startCall(true);
+async function onSig(m){
+  if(m.t==="offer"){
+    if(pc||offerMsg){sock.emit("sig",{t:"busy",to:m.from});return}
+    offerMsg=m;callPeer=m.from;callVideo=!!m.video;iceBuf=[];
+    if(!users[m.from])users[m.from]={id:m.from,name:"User"};
+    showCall((m.video?"Video":"Voice")+" call: "+nameOf(m.from),true);
+  }else if(m.t==="answer"&&pc&&m.from===callPeer){await pc.setRemoteDescription(m.sdp)}
+  else if(m.t==="ice"&&m.from===callPeer){if(pc&&pc.remoteDescription){try{await pc.addIceCandidate(m.c)}catch(_){}}else iceBuf.push(m.c)}
+  else if(["end","busy","decline"].includes(m.t)&&m.from===callPeer){endCall(false)}
+}
+$("#acc").onclick=async()=>{
+  const m=offerMsg;if(!m)return;await loadIce();
+  stream=await media(callVideo);if(!stream)return endCall(true,"decline");
+  mkPC();$("#acc").style.display="none";$("#cTitle").textContent="Connect ho raha hai…";
+  await pc.setRemoteDescription(m.sdp);
+  for(const c of iceBuf){try{await pc.addIceCandidate(c)}catch(_){}}iceBuf=[];
+  const a=await pc.createAnswer();await pc.setLocalDescription(a);
+  say({t:"answer",sdp:{type:a.type,sdp:a.sdp}});render(true);
+};
+function endCall(notify,type){
+  if(notify&&callPeer)say({t:type||"end"});
+  if(pc){pc.onconnectionstatechange=null;pc.close()}
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  pc=stream=offerMsg=null;callPeer=null;iceBuf=[];
+  $("#rv").srcObject=$("#lv").srcObject=null;$("#call").classList.remove("on");render(true);
+}
+$("#end").onclick=()=>endCall(true,offerMsg&&!pc?"decline":"end");
+$("#mute").onclick=()=>{if(!stream)return;const t=stream.getAudioTracks()[0];t.enabled=!t.enabled;$("#mute").textContent=t.enabled?"🎤 Mute":"🔇 Unmute"};
+</script>
+</body>
+</html>
