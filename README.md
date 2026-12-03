@@ -1,25 +1,44 @@
-# ChatApp (WhatsApp-style)
+# ChatApp
 
-Features: account (username + password), private 1-to-1 chat, offline outbox (net aate hi send),
-✓ / ✓✓ / blue tick, online status, voice + video call (WebRTC), SQLite database.
+A WhatsApp-style chat app with user accounts, private one-to-one messaging, an offline
+message outbox, delivery/read receipts, online status, voice and video calls (WebRTC),
+and SQLite storage.
 
-## Local chalane ke liye
-    Node.js 22 ya usse naya version install karein
-    npm install
-    JWT_SECRET=koi-lamba-random-text npm start
-Browser me http://localhost:3000 kholiye (do alag browser/incognito se do account bana ke test karein).
+## Run locally
 
-## Free internet deployment (Render)
-1. GitHub repository ko Render se connect karein.
-2. `New` → `Blueprint` kholkar repository `jaiswalutkarsh2908-design/chatapp` chunein.
-3. Blueprint Name mein `chatapp` likhein, phir Apply karein. Render `render.yaml` se service banayega.
-4. Deploy hone par Render ka HTTPS URL doston ko bhejein.
+1. Install Node.js 22 or later.
+2. Install dependencies:
 
-Free Render service persistent disk nahi deti. Is setup mein database `/tmp/chat.db` mein
-rahega, isliye service restart, redeploy, ya free instance ke suspend hone ke baad accounts
-aur messages mit sakte hain. Hamesha ke liye chat history rakhne ke liye persistent storage
-wala paid hosting plan use karein.
+   ```sh
+   npm install
+   ```
 
-## Calls har network par chalane ke liye (TURN)
-1. metered.ca par free account banayein → TURN credentials lein.
-2. Render me ye variables daalein: TURN_URL (comma se alag kar ke kai ho sakte hain), TURN_USER, TURN_PASS.
+3. Set a `JWT_SECRET` environment variable, then start the app:
+
+   ```sh
+   npm start
+   ```
+
+4. Open http://localhost:3000. To test messaging, create accounts in two browsers or
+   in a regular and an incognito window.
+
+## Free deployment on Render
+
+1. Connect the GitHub repository `jaiswalutkarsh2908-design/chatapp` to Render.
+2. Select **New** → **Blueprint** and choose the repository.
+3. Enter a Blueprint Name, such as `chatapp`, then apply the Blueprint.
+   Render will create the web service from `render.yaml`.
+4. When deployment finishes, share the HTTPS URL provided by Render.
+
+Render's free service does not provide a persistent disk. This configuration stores the
+database at `/tmp/chat.db`, so accounts and messages may be lost when the service restarts,
+is redeployed, or its free instance is suspended. Use hosting with persistent storage if
+you need chat history to be retained.
+
+## Configure calls across networks (TURN)
+
+For more reliable calls between different networks:
+
+1. Create an account with a TURN provider and obtain its server URL and credentials.
+2. Add `TURN_URL`, `TURN_USER`, and `TURN_PASS` as environment variables in Render.
+   Separate multiple TURN URLs with commas.

@@ -5,7 +5,7 @@ const bcrypt = require("bcryptjs"), jwt = require("jsonwebtoken");
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 const SECRET = process.env.JWT_SECRET || "dev-only-change-me";
-if (!process.env.JWT_SECRET) console.warn("WARNING: JWT_SECRET set karein (production me zaroori).");
+if (!process.env.JWT_SECRET) console.warn("WARNING: Set JWT_SECRET before deploying to production.");
 
 const db = new Database(process.env.DB_PATH || "chat.db");
 db.exec(`
@@ -27,23 +27,23 @@ app.get("/health", (req, res) => res.status(200).json({ ok: true }));
 const tries = new Map();
 const limited = (req, res, next) => {
   const k = req.ip, now = Date.now(), t = (tries.get(k) || []).filter(x => now - x < 600000);
-  if (t.length >= 20) return res.status(429).json({ error: "Bahut zyada koshish, 10 minute baad try karein" });
+  if (t.length >= 20) return res.status(429).json({ error: "Too many attempts. Please try again in 10 minutes." });
   t.push(now); tries.set(k, t); next();
 };
 const sign = u => jwt.sign({ id: u.id }, SECRET, { expiresIn: "60d" });
 const pub = u => ({ id: u.id, username: u.username, name: u.name });
 const auth = (req, res, next) => {
   try { req.uid = jwt.verify((req.headers.authorization || "").replace("Bearer ", ""), SECRET).id; next(); }
-  catch (e) { res.status(401).json({ error: "login zaroori hai" }); }
+  catch (e) { res.status(401).json({ error: "Please log in to continue." }); }
 };
 
 app.post("/api/register", limited, (req, res) => {
   const { username, name, password } = req.body || {};
   const un = String(username || "").trim().toLowerCase();
-  if (!/^[a-z0-9_.+-]{3,30}$/.test(un)) return res.status(400).json({ error: "Username 3-30 akshar (a-z, 0-9, _ . + -)" });
-  if (String(password || "").length < 6) return res.status(400).json({ error: "Password kam se kam 6 akshar ka ho" });
-  if (!String(name || "").trim()) return res.status(400).json({ error: "Naam daliye" });
-  if (db.prepare("SELECT 1 FROM users WHERE username=?").get(un)) return res.status(409).json({ error: "Ye username le liya gaya hai" });
+  if (!/^[a-z0-9_.+-]{3,30}$/.test(un)) return res.status(400).json({ error: "Username must be 3–30 characters (a–z, 0–9, _, ., +, -)." });
+  if (String(password || "").length < 6) return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  if (!String(name || "").trim()) return res.status(400).json({ error: "Please enter your name." });
+  if (db.prepare("SELECT 1 FROM users WHERE username=?").get(un)) return res.status(409).json({ error: "That username is already taken." });
   const r = db.prepare("INSERT INTO users(username,name,hash) VALUES(?,?,?)").run(un, String(name).trim().slice(0, 40), bcrypt.hashSync(password, 10));
   const u = db.prepare("SELECT * FROM users WHERE id=?").get(r.lastInsertRowid);
   res.json({ token: sign(u), user: pub(u) });
@@ -51,7 +51,7 @@ app.post("/api/register", limited, (req, res) => {
 app.post("/api/login", limited, (req, res) => {
   const { username, password } = req.body || {};
   const u = db.prepare("SELECT * FROM users WHERE username=?").get(String(username || "").trim().toLowerCase());
-  if (!u || !bcrypt.compareSync(String(password || ""), u.hash)) return res.status(401).json({ error: "Username ya password galat hai" });
+  if (!u || !bcrypt.compareSync(String(password || ""), u.hash)) return res.status(401).json({ error: "Incorrect username or password." });
   res.json({ token: sign(u), user: pub(u) });
 });
 app.get("/api/users", auth, (req, res) => {
@@ -93,7 +93,7 @@ io.on("connection", s => {
     const text = m.text.trim().slice(0, 4000);
     if (!text) return cb({ ok: false });
     const dup = getMsg(m.id);
-    if (dup) return cb({ ok: dup.from_id === me, row: dup });   // retry-safe: duplicate nahi banega
+    if (dup) return cb({ ok: dup.from_id === me, row: dup });   // Retries do not create duplicate messages.
     if (!db.prepare("SELECT 1 FROM users WHERE id=?").get(m.to)) return cb({ ok: false });
     db.prepare("INSERT INTO messages VALUES(?,?,?,?,?,?,?)").run(m.id, me, m.to, text, Date.now(), "sent", bump());
     const row = getMsg(m.id);
@@ -112,4 +112,4 @@ io.on("connection", s => {
   s.on("disconnect", () => { if (!isOn(me)) io.emit("pres", { id: me, on: false }); });
 });
 
-server.listen(PORT, HOST, () => console.log(`ChatApp chal raha hai: http://localhost:${PORT} (LAN par http://<PC-IP>:${PORT})`));
+server.listen(PORT, HOST, () => console.log(`ChatApp is running at http://localhost:${PORT} (LAN: http://<PC-IP>:${PORT})`));

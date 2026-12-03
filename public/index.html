@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -52,32 +52,32 @@ input{font:inherit;color:var(--text)}
 <div id="app">
   <aside id="side">
     <div class="hd"><b id="meName"></b><span><button class="ghost" id="out" title="Logout">⎋</button></span></div>
-    <div id="net">Aap offline hain. Message save hain, net aate hi bhej diye jayenge.</div>
-    <input id="q" placeholder="Username ya naam se dhundhiye…" autocomplete="off">
+    <div id="net">You are offline. Messages are saved and will be sent when you reconnect.</div>
+    <input id="q" placeholder="Search by username or name…" autocomplete="off">
     <div id="list"></div>
   </aside>
   <section id="main">
-    <div id="empty">Upar search karke kisi ko dhundhiye aur chat shuru kijiye.</div>
+    <div id="empty">Search above to find someone and start a conversation.</div>
     <div class="hd" id="chd" style="display:none">
       <span style="display:flex;align-items:center;gap:8px"><button class="ghost" id="back">←</button><b id="peerName"></b><small id="peerSt" style="color:var(--muted)"></small></span>
       <span><button class="ghost" id="vc" title="Voice call">📞</button><button class="ghost" id="vd" title="Video call">🎥</button></span>
     </div>
     <div id="msgs" style="display:none"></div>
-    <form id="bar" style="display:none"><input id="txt" placeholder="Message likhiye..." autocomplete="off"><button type="submit">Bhejo</button></form>
+    <form id="bar" style="display:none"><input id="txt" placeholder="Type a message..." autocomplete="off"><button type="submit">Send</button></form>
   </section>
 </div>
 
 <div class="ov" id="login"><div class="card">
   <h2 id="lt">Login</h2>
-  <input id="un" placeholder="Username" autocapitalize="none"><input id="nm" placeholder="Aapka naam" style="display:none"><input id="pw" type="password" placeholder="Password">
+  <input id="un" placeholder="Username" autocapitalize="none"><input id="nm" placeholder="Your name" style="display:none"><input id="pw" type="password" placeholder="Password">
   <div id="err"></div>
   <button id="go" style="width:100%">Login</button>
-  <p style="font-size:14px;color:var(--muted)"><a href="#" id="sw" style="color:var(--accent)">Naya account banayein</a></p>
+  <p style="font-size:14px;color:var(--muted)"><a href="#" id="sw" style="color:var(--accent)">Create a new account</a></p>
 </div></div>
 
 <div class="ov" id="call"><div class="card">
   <h3 id="cTitle"></h3><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
-  <div class="row"><button id="acc">Uthao</button><button id="mute" class="ghost" style="border:1px solid var(--line)">🎤 Mute</button><button id="end" class="red">Kaato</button></div>
+  <div class="row"><button id="acc">Answer</button><button id="mute" class="ghost" style="border:1px solid var(--line)">🎤 Mute</button><button id="end" class="red">End call</button></div>
 </div></div>
 
 <script src="/socket.io/socket.io.js"></script>
@@ -93,7 +93,7 @@ async function api(p,body){
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Error");return j;
 }
 /* ---- auth ---- */
-$("#sw").onclick=e=>{e.preventDefault();reg=!reg;$("#nm").style.display=reg?"":"none";$("#lt").textContent=reg?"Naya account":"Login";$("#go").textContent=reg?"Account banayein":"Login";$("#sw").textContent=reg?"Pehle se account hai? Login":"Naya account banayein";$("#err").textContent=""};
+$("#sw").onclick=e=>{e.preventDefault();reg=!reg;$("#nm").style.display=reg?"":"none";$("#lt").textContent=reg?"Create an account":"Login";$("#go").textContent=reg?"Create account":"Login";$("#sw").textContent=reg?"Already have an account? Log in":"Create a new account";$("#err").textContent=""};
 $("#go").onclick=async()=>{
   try{
     const j=await api(reg?"/api/register":"/api/login",{username:$("#un").value,name:$("#nm").value,password:$("#pw").value});
@@ -151,7 +151,7 @@ function flush(){
   if(!isOn())return;
   Object.values(msgs).filter(m=>m.status==="pending"&&m.from===me.id).sort((a,b)=>a.ts-b.ts).forEach(m=>{
     sock.timeout(8000).emit("msg",{id:m.id,to:m.to,text:m.text},(err,res)=>{
-      if(err||!res)return;                       // retry hoga agle connect par
+      if(err||!res)return;                       // Retry on the next connection.
       if(res.ok)up(res.row);else{delete msgs[m.id];save()}
       render();
     });
@@ -161,7 +161,7 @@ setInterval(()=>{if(isOn())flush()},5000);
 
 /* ---- UI ---- */
 const st=s=>s==="pending"?"⏱":s==="sent"?"✓":s==="delivered"?"✓✓":'<span class="rd">✓✓</span>';
-const hm=t=>new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const hm=t=>new Date(t).toLocaleTimeString("en",{hour:"2-digit",minute:"2-digit"});
 const nameOf=i=>(users[i]&&users[i].name)||"User";
 let qt;$("#q").oninput=()=>{
   clearTimeout(qt);const v=$("#q").value.trim();
@@ -177,7 +177,7 @@ function render(force){
   }).sort((x,y)=>(y.last?y.last.ts:0)-(x.last?x.last.ts:0));
   const s1=JSON.stringify([items.map(x=>[x.i,x.sub,x.un,online.has(x.i),nameOf(x.i)]),peer,!!results]);
   if(s1!==sig||force){sig=s1;
-    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${results?"Koi nahi mila.":"Abhi koi chat nahi. Upar search karein."}</div>`;
+    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${results?"No users found.":"No chats yet. Search above to get started."}</div>`;
     document.querySelectorAll(".ct").forEach(e=>e.onclick=()=>openChat(Number(e.dataset.i)));
   }
   if(!peer)return;
@@ -207,17 +207,17 @@ function mkPC(){
   pc.onicecandidate=e=>e.candidate&&say({t:"ice",c:e.candidate.toJSON()});
   pc.ontrack=e=>{$("#rv").srcObject=e.streams[0]};
   pc.onconnectionstatechange=()=>{if(!pc)return;
-    if(pc.connectionState==="connected"){$("#cTitle").textContent="Call chalu: "+nameOf(callPeer);$("#mute").style.display=""}
+    if(pc.connectionState==="connected"){$("#cTitle").textContent="Call in progress: "+nameOf(callPeer);$("#mute").style.display=""}
     if(["failed","closed"].includes(pc.connectionState))endCall(false)};
   stream.getTracks().forEach(t=>pc.addTrack(t,stream));
   $("#lv").srcObject=stream;$("#lv").style.display=$("#rv").style.display=callVideo?"":"none";
 }
-async function media(v){try{return await navigator.mediaDevices.getUserMedia({audio:true,video:v})}catch(e){alert("Mic/camera permission nahi mili (HTTPS zaroori hai).");return null}}
+async function media(v){try{return await navigator.mediaDevices.getUserMedia({audio:true,video:v})}catch(e){alert("Microphone or camera access was denied. HTTPS is required.");return null}}
 async function loadIce(){try{ice=await api("/api/ice")}catch(e){}}
 async function startCall(v){
   if(!isOn()||pc||!peer)return;callPeer=peer;callVideo=v;await loadIce();
   stream=await media(v);if(!stream){callPeer=null;return}
-  mkPC();showCall("Ring ho raha hai: "+nameOf(callPeer)+"…",false);
+  mkPC();showCall("Calling "+nameOf(callPeer)+"…",false);
   const o=await pc.createOffer();await pc.setLocalDescription(o);
   say({t:"offer",sdp:{type:o.type,sdp:o.sdp},video:v});render(true);
 }
@@ -235,7 +235,7 @@ async function onSig(m){
 $("#acc").onclick=async()=>{
   const m=offerMsg;if(!m)return;await loadIce();
   stream=await media(callVideo);if(!stream)return endCall(true,"decline");
-  mkPC();$("#acc").style.display="none";$("#cTitle").textContent="Connect ho raha hai…";
+  mkPC();$("#acc").style.display="none";$("#cTitle").textContent="Connecting…";
   await pc.setRemoteDescription(m.sdp);
   for(const c of iceBuf){try{await pc.addIceCandidate(c)}catch(_){}}iceBuf=[];
   const a=await pc.createAnswer();await pc.setLocalDescription(a);
