@@ -12,5 +12,7 @@ services:
         generateValue: true
       - key: DB_PATH
         value: /tmp/chat.db
+      - key: DATABASE_URL
+        sync: false
       - key: UPLOAD_DIR
         value: /tmp/uploads
