@@ -15,7 +15,8 @@ const source = new DatabaseSync(dbPath, { readOnly: true });
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 10000 });
 
 const copyTable = async (client, sourceDb, table, columns, conflict = "(id)") => {
-  const rows = sourceDb.prepare(`SELECT ${columns.join(",")} FROM ${table}`).all();
+  const sourceColumns = table === "attachments" ? columns.filter(column => column !== "data") : columns;
+  const rows = sourceDb.prepare(`SELECT ${sourceColumns.join(",")} FROM ${table}`).all();
   for (const row of rows) {
     const values = [];
     for (const column of columns) {
