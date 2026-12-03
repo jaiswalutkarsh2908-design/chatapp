@@ -59,6 +59,10 @@ groups, profile photos, and attachments may be lost when the service restarts, i
 or its free instance is suspended. Use hosting with persistent storage if you need chat
 history and files to be retained.
 
+The free deployment runs as one service instance and has no guaranteed concurrent-user
+capacity. It is intended for testing and small communities; reliably supporting larger
+crowds requires paid hosting, a shared database, and a shared Socket.IO adapter.
+
 ## Configure calls across networks (TURN)
 
 For more reliable calls between different networks:

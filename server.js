@@ -30,7 +30,13 @@ addColumn("messages", "file_id", "TEXT");
 addColumn("messages", "edited_at", "INTEGER");
 addColumn("messages", "deleted_at", "INTEGER");
 addColumn("messages", "reply_to", "TEXT");
-db.exec("CREATE INDEX IF NOT EXISTS idx_group_upd ON messages(group_id,upd)");
+db.exec(`
+CREATE INDEX IF NOT EXISTS idx_group_upd ON messages(group_id,upd);
+CREATE INDEX IF NOT EXISTS idx_messages_from_upd ON messages(from_id,upd);
+CREATE INDEX IF NOT EXISTS idx_messages_to_upd ON messages(to_id,upd);
+CREATE INDEX IF NOT EXISTS idx_messages_group_ts ON messages(group_id,ts);
+CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id,group_id);
+`);
 
 const bump = () => { db.prepare("UPDATE meta SET v=v+1 WHERE k='seq'").run(); return Number(db.prepare("SELECT v FROM meta WHERE k='seq'").get().v); };
 const getMsg = id => db.prepare(`
