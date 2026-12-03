@@ -51,13 +51,13 @@ input{font:inherit;color:var(--text)}
 <body>
 <div id="app">
   <aside id="side">
-    <div class="hd"><b id="meName"></b><span><button class="ghost" id="out" title="Logout">⎋</button></span></div>
+    <div class="hd"><b id="meName"></b><span><button class="ghost" id="out" title="Log out">⎋</button></span></div>
     <div id="net">You are offline. Messages are saved and will be sent when you reconnect.</div>
-    <input id="q" placeholder="Search by username or name…" autocomplete="off">
+    <input id="q" placeholder="Search a username to start chatting…" autocomplete="off">
     <div id="list"></div>
   </aside>
   <section id="main">
-    <div id="empty">Search above to find someone and start a conversation.</div>
+    <div id="empty">To start chatting, ask the other person to create an account on this website, then search for their username above. Share your username with them too.</div>
     <div class="hd" id="chd" style="display:none">
       <span style="display:flex;align-items:center;gap:8px"><button class="ghost" id="back">←</button><b id="peerName"></b><small id="peerSt" style="color:var(--muted)"></small></span>
       <span><button class="ghost" id="vc" title="Voice call">📞</button><button class="ghost" id="vd" title="Video call">🎥</button></span>
@@ -86,7 +86,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x?JSON.parse(x):null}if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
-let tok=ls("tok"),me=ls("me"),sock,peer=null,msgs={},users={},since=0,online=new Set(),results=null,reg=false,sig="";
+let tok=ls("tok"),me=ls("me"),sock,peer=null,msgs={},users={},since=0,online=new Set(),results=null,searchError="",searchPending=false,reg=false,sig="";
 
 async function api(p,body){
   const r=await fetch(p,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:body?JSON.stringify(body):undefined});
@@ -107,7 +107,7 @@ if(tok&&me)boot();else $("#login").classList.add("on");
 /* ---- local cache + sync ---- */
 const save=()=>ls("data:"+me.id,{msgs,users,since});
 function boot(){
-  $("#login").classList.remove("on");$("#meName").textContent="👤 "+me.name;
+  $("#login").classList.remove("on");$("#meName").textContent="👤 "+me.name+" (@"+me.username+")";
   const d=ls("data:"+me.id);if(d){msgs=d.msgs||{};users=d.users||{};since=d.since||0}
   sock=io({auth:{token:tok}});
   sock.on("connect",()=>{
@@ -165,8 +165,20 @@ const hm=t=>new Date(t).toLocaleTimeString("en",{hour:"2-digit",minute:"2-digit"
 const nameOf=i=>(users[i]&&users[i].name)||"User";
 let qt;$("#q").oninput=()=>{
   clearTimeout(qt);const v=$("#q").value.trim();
+  searchError="";searchPending=false;
   if(v.length<2){results=null;return render(true)}
-  qt=setTimeout(async()=>{try{results=await api("/api/users?q="+encodeURIComponent(v));render(true)}catch(e){}},300);
+  results=[];searchPending=true;render(true);
+  qt=setTimeout(async()=>{
+    try{
+      const found=await api("/api/users?q="+encodeURIComponent(v));
+      if($("#q").value.trim()!==v)return;
+      results=found;
+    }catch(e){
+      if($("#q").value.trim()!==v)return;
+      searchError=e.message;
+    }
+    searchPending=false;render(true);
+  },300);
 };
 function render(force){
   if(!me)return;
@@ -177,7 +189,14 @@ function render(force){
   }).sort((x,y)=>(y.last?y.last.ts:0)-(x.last?x.last.ts:0));
   const s1=JSON.stringify([items.map(x=>[x.i,x.sub,x.un,online.has(x.i),nameOf(x.i)]),peer,!!results]);
   if(s1!==sig||force){sig=s1;
-    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${results?"No users found.":"No chats yet. Search above to get started."}</div>`;
+    const empty=results===null
+      ?"No chats yet. Ask the other person to sign up on this website, then search for their username above."
+      :searchPending
+        ?"Searching…"
+        :searchError
+          ?esc(searchError)
+          :`No users found. Ask them to create an account on this website, then search their username (at least 2 characters).`;
+    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${empty}</div>`;
     document.querySelectorAll(".ct").forEach(e=>e.onclick=()=>openChat(Number(e.dataset.i)));
   }
   if(!peer)return;
