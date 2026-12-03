@@ -33,6 +33,26 @@ input{font:inherit;color:var(--text)}
 .rd{color:var(--blue)}
 #bar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 #bar input{flex:1;border:1px solid var(--line);border-radius:20px;padding:10px 14px;background:var(--bg);min-width:0}
+#bar #txt{flex:1}
+#fileName{max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;align-self:center}
+.tools{display:flex;align-items:center;gap:2px}
+.tools .ghost{font-size:16px;padding:6px}
+.bubble-actions{display:flex;gap:4px;justify-content:flex-end;margin-top:3px}
+.bubble-actions button,.reactions button{background:transparent;color:var(--muted);padding:2px 5px;font-size:12px}
+.bubble-actions button:hover,.reactions button:hover{background:rgba(0,0,0,.08)}
+.reactions{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
+.reactions button{border:1px solid var(--line);border-radius:12px}
+.reactions button.mine{border-color:var(--accent);background:rgba(0,168,132,.12)}
+.attachment{display:block;max-width:min(360px,70vw);max-height:300px;border-radius:8px;margin:4px 0}
+.b video.attachment{width:100%;height:auto}
+.b audio.attachment{max-width:100%}
+.b a.attachment{color:var(--accent);overflow-wrap:anywhere}
+#profileAvatar{width:72px;height:72px;object-fit:cover;border-radius:50%;background:var(--bg);margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.card .field{text-align:left;margin:8px 0}
+.card .field label{display:block;color:var(--muted);font-size:13px}
+.card .field input,.card .field textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.card .field textarea{resize:vertical;min-height:75px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:80;background:var(--text);color:var(--panel);padding:10px 16px;border-radius:10px;display:none;max-width:90vw}
 #net{padding:6px 12px;font-size:13px;text-align:center;background:var(--warn);color:var(--warnt);display:none}
 #empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px}
 #back{display:none}
@@ -51,7 +71,7 @@ input{font:inherit;color:var(--text)}
 <body>
 <div id="app">
   <aside id="side">
-    <div class="hd"><b id="meName"></b><span><button class="ghost" id="out" title="Log out">⎋</button></span></div>
+    <div class="hd"><b id="meName"></b><span class="tools"><button class="ghost" id="newGroup" title="Create group">👥+</button><button class="ghost" id="notifications" title="Enable notifications">🔔</button><button class="ghost" id="editProfile" title="Edit profile">⚙</button><button class="ghost" id="out" title="Log out">⎋</button></span></div>
     <div id="net">You are offline. Messages are saved and will be sent when you reconnect.</div>
     <input id="q" placeholder="Search a username to start chatting…" autocomplete="off">
     <div id="list"></div>
@@ -60,10 +80,10 @@ input{font:inherit;color:var(--text)}
     <div id="empty">To start chatting, ask the other person to create an account on this website, then search for their username above. Share your username with them too.</div>
     <div class="hd" id="chd" style="display:none">
       <span style="display:flex;align-items:center;gap:8px"><button class="ghost" id="back">←</button><b id="peerName"></b><small id="peerSt" style="color:var(--muted)"></small></span>
-      <span><button class="ghost" id="vc" title="Voice call">📞</button><button class="ghost" id="vd" title="Video call">🎥</button></span>
+      <span class="tools"><button class="ghost" id="addMember" title="Add a group member" style="display:none">＋</button><button class="ghost" id="leaveGroup" title="Leave group" style="display:none">↪</button><button class="ghost" id="vc" title="Voice call">📞</button><button class="ghost" id="vd" title="Video call">🎥</button></span>
     </div>
     <div id="msgs" style="display:none"></div>
-    <form id="bar" style="display:none"><input id="txt" placeholder="Type a message..." autocomplete="off"><button type="submit">Send</button></form>
+    <form id="bar" style="display:none"><button type="button" class="ghost" id="attach" title="Attach a photo or file">📎</button><input id="fileInput" type="file" accept="image/*,video/mp4,video/webm,audio/*,application/pdf,text/plain" hidden><span id="fileName"></span><input id="txt" placeholder="Type a message..." autocomplete="off"><button type="submit">Send</button></form>
   </section>
 </div>
 
@@ -80,18 +100,39 @@ input{font:inherit;color:var(--text)}
   <div class="row"><button id="acc">Answer</button><button id="mute" class="ghost" style="border:1px solid var(--line)">🎤 Mute</button><button id="end" class="red">End call</button></div>
 </div></div>
 
+<div class="ov" id="profileDialog"><div class="card">
+  <h2>Edit profile</h2>
+  <div id="profileAvatar">👤</div>
+  <div class="field"><label for="avatarInput">Profile photo</label><input id="avatarInput" type="file" accept="image/*"></div>
+  <div class="field"><label for="profileName">Name</label><input id="profileName" maxlength="40"></div>
+  <div class="field"><label for="profileAbout">About</label><textarea id="profileAbout" maxlength="140"></textarea></div>
+  <div id="profileError" role="status"></div>
+  <div class="row"><button id="saveProfile">Save profile</button><button type="button" class="ghost" id="closeProfile">Close</button></div>
+</div></div>
+
+<div class="ov" id="groupDialog"><form class="card" id="groupForm">
+  <h2>Create a group</h2>
+  <div class="field"><label for="groupName">Group name</label><input id="groupName" maxlength="60" required></div>
+  <div class="field"><label for="groupMembers">Member usernames (comma-separated)</label><input id="groupMembers" placeholder="alex, sam" required></div>
+  <div id="groupError" role="status"></div>
+  <div class="row"><button type="submit">Create group</button><button type="button" class="ghost" id="closeGroup">Cancel</button></div>
+</form></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls=(k,v)=>{try{if(v===undefined){const x=localStorage.getItem(k);return x?JSON.parse(x):null}if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
-let tok=ls("tok"),me=ls("me"),sock,peer=null,msgs={},users={},since=0,online=new Set(),results=null,searchError="",searchPending=false,reg=false,sig="";
+let tok=ls("tok"),me=ls("me"),sock,peer=null,activeGroup=null,msgs={},users={},groups=[],since=0,online=new Set(),results=null,searchError="",searchPending=false,reg=false,sig="",selectedFile=null;
+const objectUrls={},loadingFiles=new Set(),fileErrors={};
 
-async function api(p,body){
-  const r=await fetch(p,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:body?JSON.stringify(body):undefined});
+async function api(p,body,method){
+  const r=await fetch(p,{method:method||(body?"POST":"GET"),headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Error");return j;
 }
+let toastTimer;function toast(message){const el=$("#toast");el.textContent=message;el.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display="none",3500)}
 /* ---- auth ---- */
 $("#sw").onclick=e=>{e.preventDefault();reg=!reg;$("#nm").style.display=reg?"":"none";$("#lt").textContent=reg?"Create an account":"Login";$("#go").textContent=reg?"Create account":"Login";$("#sw").textContent=reg?"Already have an account? Log in":"Create a new account";$("#err").textContent=""};
 $("#go").onclick=async()=>{
@@ -101,14 +142,16 @@ $("#go").onclick=async()=>{
   }catch(e){$("#err").textContent=e.message}
 };
 $("#pw").onkeydown=e=>{if(e.key==="Enter")$("#go").click()};
-$("#out").onclick=()=>{if(sock)sock.disconnect();ls("tok",null);ls("me",null);location.reload()};
+$("#out").onclick=()=>{if(sock)sock.disconnect();Object.values(objectUrls).forEach(URL.revokeObjectURL);ls("tok",null);ls("me",null);location.reload()};
 if(tok&&me)boot();else $("#login").classList.add("on");
 
 /* ---- local cache + sync ---- */
 const save=()=>ls("data:"+me.id,{msgs,users,since});
 function boot(){
-  $("#login").classList.remove("on");$("#meName").textContent="👤 "+me.name+" (@"+me.username+")";
+  $("#login").classList.remove("on");renderMe();
   const d=ls("data:"+me.id);if(d){msgs=d.msgs||{};users=d.users||{};since=d.since||0}
+  api("/api/me").then(u=>{me=u;ls("me",me);renderMe();render(true);if(me.avatarId)loadAttachment(me.avatarId).then(renderMe).catch(()=>{})}).catch(e=>toast(e.message));
+  loadGroups().catch(e=>toast(e.message));
   sock=io({auth:{token:tok}});
   sock.on("connect",()=>{
     sock.emit("sync",since,rows=>{rows.forEach(up);flush();ackDelivered();render(true)});
@@ -118,20 +161,46 @@ function boot(){
   sock.on("connect_error",e=>{if(e.message==="auth"){ls("tok",null);location.reload()}tick()});
   sock.on("online",a=>{online=new Set(a);render()});
   sock.on("pres",p=>{p.on?online.add(p.id):online.delete(p.id);render()});
-  sock.on("msg",r=>{up(r);ackDelivered();render()});
+  sock.on("groupsChanged",()=>loadGroups().catch(e=>toast(e.message)));
+  sock.on("profileChanged",u=>{
+    users[u.id]=u;
+    if(results)results=results.map(x=>x.id===u.id?u:x);
+    groups.forEach(g=>{const i=g.members.findIndex(m=>m.id===u.id);if(i!==-1)g.members[i]={...g.members[i],...u}});
+    if(u.id===me.id){me=u;ls("me",me);renderMe()}
+    render(true);
+  });
+  sock.on("msg",r=>{const isNew=!msgs[r.id]&&r.from_id!==me.id;up(r);ackDelivered();render();if(isNew)notifyMessage(r)});
   sock.on("sig",onSig);
   addEventListener("online",()=>sock.connect());addEventListener("offline",tick);
   document.addEventListener("visibilitychange",()=>{markRead()});
   render(true);
 }
+function renderMe(){
+  $("#meName").textContent="👤 "+me.name+" (@"+me.username+")";
+  $("#meName").title=me.about||me.username;
+}
 const isOn=()=>sock&&sock.connected&&navigator.onLine;
 function tick(){$("#net").style.display=isOn()?"none":"block";render()}
 function up(r){
-  const peerId=r.from_id===me.id?r.to_id:r.from_id;
-  msgs[r.id]={id:r.id,from:r.from_id,to:r.to_id,text:r.text,ts:r.ts,status:r.status};
+  const peerId=r.group_id? r.from_id : r.from_id===me.id?r.to_id:r.from_id;
+  msgs[r.id]={...r,id:r.id,from:r.from_id,to:r.to_id,text:r.text,ts:r.ts,status:r.status,group_id:r.group_id||null,file_id:r.file_id||null,reactions:r.reactions||[]};
   if(r.upd>since)since=r.upd;
-  if(!users[peerId]){users[peerId]={id:peerId,name:"…"};api("/api/users?ids="+peerId).then(a=>{if(a[0]){users[peerId]=a[0];save();render(true)}}).catch(()=>{})}
+  if(peerId!==me.id&&!users[peerId]){users[peerId]={id:peerId,name:"…"};api("/api/users?ids="+peerId).then(a=>{if(a[0]){users[peerId]=a[0];save();render(true)}}).catch(e=>toast(e.message))}
   save();
+}
+async function loadGroups(){
+  groups=await api("/api/groups");
+  groups.forEach(g=>g.members.forEach(u=>users[u.id]=u));
+  render(true);
+}
+async function loadAttachment(id){
+  if(objectUrls[id]||loadingFiles.has(id))return;
+  loadingFiles.add(id);
+  try{
+    const r=await fetch("/api/uploads/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+tok}});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||"Could not load attachment.");}
+    objectUrls[id]=URL.createObjectURL(await r.blob());delete fileErrors[id];
+  }finally{loadingFiles.delete(id)}
 }
 function ackDelivered(){
   const ids=Object.values(msgs).filter(m=>m.to===me.id&&m.status==="sent").map(m=>m.id);
@@ -143,16 +212,28 @@ function markRead(){
   const ids=Object.values(msgs).filter(m=>m.from===peer&&m.to===me.id&&m.status!=="read").map(m=>m.id);
   if(ids.length)sock.emit("status",{ids,status:"read"});
 }
-/* ---- send (offline outbox = status "pending") ---- */
-function send(text){
-  const id=uuid();msgs[id]={id,from:me.id,to:peer,text,ts:Date.now(),status:"pending"};save();render(true);flush();
+/* ---- send (offline text outbox = status "pending") ---- */
+async function send(text,file){
+  let attachment=null;
+  if(file){
+    if(!isOn()){toast("Reconnect to the internet before sending an attachment.");return false}
+    const form=new FormData();form.append("file",file);
+    try{
+      const r=await fetch("/api/uploads",{method:"POST",headers:{Authorization:"Bearer "+tok},body:form}),data=await r.json();
+      if(!r.ok)throw new Error(data.error||"Upload failed.");
+      attachment=data;objectUrls[data.id]=URL.createObjectURL(file);
+    }catch(e){toast(e.message);return false}
+  }
+  const id=uuid();msgs[id]={id,from:me.id,to:peer,group_id:activeGroup,text,ts:Date.now(),status:"pending",file_id:attachment&&attachment.id,file_name:attachment&&attachment.name,file_mime:attachment&&attachment.mime,reactions:[]};
+  save();render(true);flush();return true;
 }
 function flush(){
   if(!isOn())return;
   Object.values(msgs).filter(m=>m.status==="pending"&&m.from===me.id).sort((a,b)=>a.ts-b.ts).forEach(m=>{
-    sock.timeout(8000).emit("msg",{id:m.id,to:m.to,text:m.text},(err,res)=>{
+    const payload={id:m.id,text:m.text,file_id:m.file_id,...(m.group_id?{group_id:m.group_id}:{to:m.to})};
+    sock.timeout(8000).emit("msg",payload,(err,res)=>{
       if(err||!res)return;                       // Retry on the next connection.
-      if(res.ok)up(res.row);else{delete msgs[m.id];save()}
+      if(res.ok)up(res.row);else{delete msgs[m.id];save();toast("Message could not be sent. Check the chat and try again.")}
       render();
     });
   });
@@ -163,6 +244,17 @@ setInterval(()=>{if(isOn())flush()},5000);
 const st=s=>s==="pending"?"⏱":s==="sent"?"✓":s==="delivered"?"✓✓":'<span class="rd">✓✓</span>';
 const hm=t=>new Date(t).toLocaleTimeString("en",{hour:"2-digit",minute:"2-digit"});
 const nameOf=i=>(users[i]&&users[i].name)||"User";
+const messageAttachment=m=>{
+  if(!m.file_id)return "";
+  if(fileErrors[m.file_id])return `<span class="attachment">${esc(m.file_name||"Attachment")} is unavailable.</span>`;
+  const url=objectUrls[m.file_id];
+  if(!url)return `<span class="attachment">Loading ${esc(m.file_name||"attachment")}…</span>`;
+  const mime=m.file_mime||"";
+  if(mime.startsWith("image/"))return `<img class="attachment" src="${url}" alt="${esc(m.file_name||"Shared image")}">`;
+  if(mime.startsWith("video/"))return `<video class="attachment" src="${url}" controls playsinline></video>`;
+  if(mime.startsWith("audio/"))return `<audio class="attachment" src="${url}" controls></audio>`;
+  return `<a class="attachment" href="${url}" download="${esc(m.file_name||"attachment")}">📎 ${esc(m.file_name||"Download attachment")}</a>`;
+};
 let qt;$("#q").oninput=()=>{
   clearTimeout(qt);const v=$("#q").value.trim();
   searchError="";searchPending=false;
@@ -182,12 +274,17 @@ let qt;$("#q").oninput=()=>{
 };
 function render(force){
   if(!me)return;
-  const a=Object.values(msgs),ids=new Set();a.forEach(m=>ids.add(m.from===me.id?m.to:m.from));
-  const items=results?results.map(u=>{users[u.id]=u;return{i:u.id,sub:"@"+u.username}}):[...ids].map(i=>{
-    const t=a.filter(m=>m.from===i||m.to===i).sort((x,y)=>x.ts-y.ts),l=t[t.length-1];
-    return{i,last:l,sub:l?l.text:"",un:t.filter(m=>m.from===i&&m.status!=="read").length}
-  }).sort((x,y)=>(y.last?y.last.ts:0)-(x.last?x.last.ts:0));
-  const s1=JSON.stringify([items.map(x=>[x.i,x.sub,x.un,online.has(x.i),nameOf(x.i)]),peer,!!results]);
+  const a=Object.values(msgs),ids=new Set();a.filter(m=>!m.group_id).forEach(m=>ids.add(m.from===me.id?m.to:m.from));
+  const direct=[...ids].map(i=>{
+    const t=a.filter(m=>!m.group_id&&(m.from===i||m.to===i)).sort((x,y)=>x.ts-y.ts),l=t[t.length-1];
+    return{kind:"user",i,last:l,sub:l?(l.deleted_at?"Message deleted":l.text||l.file_name||"Attachment"):"",un:t.filter(m=>m.from===i&&m.status!=="read").length}
+  });
+  const groupItems=groups.map(g=>{
+    const t=a.filter(m=>m.group_id===g.id).sort((x,y)=>x.ts-y.ts),l=t[t.length-1];
+    return{kind:"group",i:g.id,group:g,last:l,sub:l?(l.deleted_at?"Message deleted":(l.from===me.id?"You: ":"")+ (l.text||l.file_name||"Attachment")):`${g.members.length} members`,un:0};
+  });
+  const items=results!==null?results.map(u=>{users[u.id]=u;return{kind:"user",i:u.id,sub:"@"+u.username+(u.about?" · "+u.about:""),un:0}}):[...direct,...groupItems].sort((x,y)=>(y.last?y.last.ts:0)-(x.last?x.last.ts:0));
+  const s1=JSON.stringify([items.map(x=>[x.kind,x.i,x.sub,x.un,online.has(x.i),nameOf(x.i),x.group&&x.group.name]),peer,activeGroup,results!==null]);
   if(s1!==sig||force){sig=s1;
     const empty=results===null
       ?"No chats yet. Ask the other person to sign up on this website, then search for their username above."
@@ -196,26 +293,125 @@ function render(force){
         :searchError
           ?esc(searchError)
           :`No users found. Ask them to create an account on this website, then search their username (at least 2 characters).`;
-    $("#list").innerHTML=items.length?items.map(x=>`<div class="ct ${peer===x.i?"on":""}" data-i="${x.i}"><div class="av">${esc(nameOf(x.i)[0].toUpperCase())}${online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(nameOf(x.i))}</span>${x.un&&peer!==x.i?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`).join(""):`<div style="padding:16px;color:var(--muted)">${empty}</div>`;
-    document.querySelectorAll(".ct").forEach(e=>e.onclick=()=>openChat(Number(e.dataset.i)));
+    $("#list").innerHTML=items.length?items.map(x=>{
+      const title=x.kind==="group"?x.group.name:nameOf(x.i),active=x.kind==="group"?activeGroup===x.i:!activeGroup&&peer===x.i;
+      const avatarId=x.kind==="user"&&users[x.i]&&users[x.i].avatarId,url=avatarId&&objectUrls[avatarId];
+      if(avatarId&&!url)loadAttachment(avatarId).then(()=>render(true)).catch(()=>{});
+      return `<div class="ct ${active?"on":""}" data-kind="${x.kind}" data-i="${x.i}"><div class="av">${url?`<img src="${url}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:esc(title[0].toUpperCase())}${x.kind==="user"&&online.has(x.i)?'<span class="dot"></span>':""}</div><div class="m"><div class="n"><span>${esc(title)}</span>${x.un?`<span class="bd">${x.un}</span>`:""}</div><div class="p">${esc(x.sub)}</div></div></div>`;
+    }).join(""):`<div style="padding:16px;color:var(--muted)">${empty}</div>`;
+    document.querySelectorAll(".ct").forEach(e=>e.onclick=()=>e.dataset.kind==="group"?openGroup(Number(e.dataset.i)):openChat(Number(e.dataset.i)));
   }
-  if(!peer)return;
-  const t=a.filter(m=>m.from===peer||m.to===peer).sort((x,y)=>x.ts-y.ts),box=$("#msgs"),s2=JSON.stringify(t.map(m=>[m.id,m.status]));
+  if(!peer&&!activeGroup){$("#empty").style.display="flex";return}
+  $("#empty").style.display="none";
+  const t=a.filter(m=>activeGroup?m.group_id===activeGroup:!m.group_id&&(m.from===peer||m.to===peer)).sort((x,y)=>x.ts-y.ts),box=$("#msgs"),s2=JSON.stringify(t.map(m=>[m.id,m.status,m.text,m.edited_at,m.deleted_at,m.reactions,m.file_id]));
+  t.filter(m=>m.file_id&&!objectUrls[m.file_id]&&!loadingFiles.has(m.file_id)&&!fileErrors[m.file_id]).forEach(m=>loadAttachment(m.file_id).then(()=>render(true)).catch(e=>{fileErrors[m.file_id]=e.message;render(true)}));
   if(force||s2!==box.dataset.s){
     const end=box.scrollHeight-box.scrollTop-box.clientHeight<80||force||!box.dataset.s;box.dataset.s=s2;
-    box.innerHTML=t.map(m=>`<div class="b ${m.from===me.id?"me":""}">${esc(m.text)}<small>${hm(m.ts)} ${m.from===me.id?st(m.status):""}</small></div>`).join("");
+    box.innerHTML=t.map(m=>{
+      const mine=m.from===me.id,body=m.deleted_at?"<em>This message was deleted.</em>":`${m.text?esc(m.text):""}${messageAttachment(m)}`;
+      const reactions=(m.reactions||[]).map(r=>`<button type="button" class="${r.mine?"mine":""}" data-action="react" data-id="${esc(m.id)}" data-emoji="${r.emoji}">${r.emoji} ${r.count}</button>`).join("");
+      const picker=m.deleted_at?"":`<div class="reactions">${reactions}${["👍","❤️","😂","😮","😢","🙏"].map(e=>`<button type="button" data-action="react" data-id="${esc(m.id)}" data-emoji="${e}" aria-label="React ${e}">${e}</button>`).join("")}</div>`;
+      const actions=mine&&!m.deleted_at?`<div class="bubble-actions"><button type="button" data-action="edit" data-id="${esc(m.id)}">Edit</button><button type="button" data-action="delete" data-id="${esc(m.id)}">Delete</button></div>`:"";
+      const author=activeGroup&&!mine?`<b>${esc(nameOf(m.from))}</b><br>`:"";
+      return `<div class="b ${mine?"me":""}">${author}${body}<small>${hm(m.ts)} ${m.edited_at?"· edited":""} ${mine?st(m.status):""}</small>${actions}${picker}</div>`;
+    }).join("");
     if(end)box.scrollTop=box.scrollHeight;
   }
-  $("#peerName").textContent=nameOf(peer);$("#peerSt").textContent=online.has(peer)?" • online":" • offline";
-  $("#vc").disabled=$("#vd").disabled=!(isOn()&&online.has(peer)&&!pc);
+  const group=activeGroup&&groups.find(g=>g.id===activeGroup);
+  $("#peerName").textContent=group?group.name:nameOf(peer);
+  $("#peerSt").textContent=group
+    ?` • ${group.members.length} members`
+    :`${online.has(peer)?" • online":" • offline"}${users[peer]&&users[peer].about?" · "+users[peer].about:""}`;
+  $("#addMember").style.display=group&&group.members.some(m=>m.id===me.id&&m.role==="admin")?"":"none";
+  $("#leaveGroup").style.display=group?"":"none";
+  $("#vc").disabled=$("#vd").disabled=!!group||!(isOn()&&online.has(peer)&&!pc);
 }
 function openChat(i){
-  peer=i;results=null;$("#q").value="";sig="";$("#msgs").dataset.s="";
+  peer=i;activeGroup=null;results=null;$("#q").value="";sig="";$("#msgs").dataset.s="";
   $("#chd").style.display="flex";$("#msgs").style.display="flex";$("#bar").style.display="flex";$("#empty").style.display="none";
   $("#app").classList.add("open");render(true);markRead();
 }
-$("#back").onclick=()=>{peer=null;sig="";$("#app").classList.remove("open");["#chd","#msgs","#bar"].forEach(s=>$(s).style.display="none");$("#empty").style.display="flex";render(true)};
-$("#bar").onsubmit=e=>{e.preventDefault();const v=$("#txt").value.trim();if(!v||!peer)return;$("#txt").value="";send(v)};
+function openGroup(id){
+  activeGroup=id;peer=null;results=null;$("#q").value="";sig="";$("#msgs").dataset.s="";
+  $("#chd").style.display="flex";$("#msgs").style.display="flex";$("#bar").style.display="flex";$("#empty").style.display="none";
+  $("#app").classList.add("open");render(true);
+}
+$("#back").onclick=()=>{peer=null;activeGroup=null;sig="";$("#app").classList.remove("open");["#chd","#msgs","#bar"].forEach(s=>$(s).style.display="none");$("#empty").style.display="flex";render(true)};
+$("#bar").onsubmit=async e=>{e.preventDefault();const v=$("#txt").value.trim(),file=selectedFile;if((!v&&!file)||(!peer&&!activeGroup))return;if(await send(v,file)){$("#txt").value="";selectedFile=null;$("#fileInput").value="";$("#fileName").textContent=""}};
+$("#attach").onclick=()=>$("#fileInput").click();
+$("#fileInput").onchange=()=>{selectedFile=$("#fileInput").files[0]||null;$("#fileName").textContent=selectedFile?selectedFile.name:""};
+$("#msgs").onclick=e=>{
+  const button=e.target.closest("button[data-action]");if(!button)return;
+  const id=button.dataset.id,action=button.dataset.action,message=msgs[id];if(!message)return;
+  if(action==="edit"){
+    const text=prompt("Edit your message:",message.text);if(text===null||!text.trim())return;
+    sock.emit("edit",{id,text},res=>{if(!res||!res.ok)toast("This message could not be edited.")});
+  }else if(action==="delete"){
+    if(!confirm("Delete this message for everyone?"))return;
+    sock.emit("delete",{id},res=>{if(!res||!res.ok)toast(res&&res.error||"This message could not be deleted.")});
+  }else if(action==="react"){
+    sock.emit("react",{id,emoji:button.dataset.emoji},res=>{if(!res||!res.ok)toast("Your reaction could not be saved.")});
+  }
+};
+
+$("#editProfile").onclick=()=>{
+  $("#profileName").value=me.name||"";$("#profileAbout").value=me.about||"";$("#profileError").textContent="";
+  $("#profileDialog").classList.add("on");
+  if(me.avatarId)loadAttachment(me.avatarId).then(()=>{$("#profileAvatar").innerHTML=`<img src="${objectUrls[me.avatarId]}" alt="Profile photo" style="width:72px;height:72px;object-fit:cover;border-radius:50%">`}).catch(e=>$("#profileError").textContent=e.message);
+  else $("#profileAvatar").textContent="👤";
+};
+$("#closeProfile").onclick=()=>$("#profileDialog").classList.remove("on");
+$("#saveProfile").onclick=async()=>{
+  $("#profileError").textContent="";
+  try{
+    const updated=await api("/api/me",{name:$("#profileName").value,about:$("#profileAbout").value},"PATCH");
+    me=updated;ls("me",me);renderMe();
+    const file=$("#avatarInput").files[0];
+    if(file){
+      const form=new FormData();form.append("file",file);
+      const r=await fetch("/api/me/avatar",{method:"POST",headers:{Authorization:"Bearer "+tok},body:form}),data=await r.json();
+      if(!r.ok)throw new Error(data.error||"Could not upload profile photo.");
+      Object.assign(updated,data);
+    }
+    me=updated;ls("me",me);renderMe();$("#profileDialog").classList.remove("on");render(true);
+  }catch(e){$("#profileError").textContent=e.message}
+};
+
+$("#newGroup").onclick=()=>{$("#groupName").value="";$("#groupMembers").value="";$("#groupError").textContent="";$("#groupDialog").classList.add("on")};
+$("#closeGroup").onclick=()=>$("#groupDialog").classList.remove("on");
+$("#groupForm").onsubmit=async e=>{
+  e.preventDefault();$("#groupError").textContent="";
+  const members=$("#groupMembers").value.split(",").map(x=>x.trim()).filter(Boolean);
+  try{
+    const group=await api("/api/groups",{name:$("#groupName").value,members});
+    $("#groupDialog").classList.remove("on");await loadGroups();openGroup(group.id);
+  }catch(err){$("#groupError").textContent=err.message}
+};
+$("#addMember").onclick=async()=>{
+  const username=prompt("Enter the username to add to this group:");if(!username)return;
+  try{await api(`/api/groups/${activeGroup}/members`,{username});await loadGroups();render(true)}
+  catch(e){toast(e.message)}
+};
+$("#leaveGroup").onclick=async()=>{
+  if(!activeGroup||!confirm("Leave this group?"))return;
+  try{
+    await api(`/api/groups/${activeGroup}/members/me`,undefined,"DELETE");
+    groups=groups.filter(g=>g.id!==activeGroup);peer=null;activeGroup=null;$("#app").classList.remove("open");
+    ["#chd","#msgs","#bar"].forEach(s=>$(s).style.display="none");$("#empty").style.display="flex";render(true);
+  }catch(e){toast(e.message)}
+};
+$("#notifications").onclick=async()=>{
+  if(!("Notification" in window))return toast("This browser does not support notifications.");
+  const permission=await Notification.requestPermission();
+  $("#notifications").textContent=permission==="granted"?"🔔":"🔕";
+  toast(permission==="granted"?"Notifications enabled while this website is open.":"Notification permission was not granted.");
+};
+function notifyMessage(message){
+  if(message.from_id===me.id||!document.hidden||!("Notification" in window)||Notification.permission!=="granted")return;
+  const group=message.group_id&&groups.find(g=>g.id===message.group_id),sender=nameOf(message.from_id);
+  const n=new Notification(group?`${sender} in ${group.name}`:sender,{body:message.text||message.file_name||"Sent an attachment.",tag:message.id});
+  n.onclick=()=>{window.focus();group?openGroup(group.id):openChat(message.from_id);n.close()};
+}
 
 /* ---- WebRTC calls ---- */
 let pc=null,stream=null,callPeer=null,offerMsg=null,iceBuf=[],callVideo=false,ice=[{urls:"stun:stun.l.google.com:19302"}];

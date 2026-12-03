@@ -12,3 +12,5 @@ services:
         generateValue: true
       - key: DB_PATH
         value: /tmp/chat.db
+      - key: UPLOAD_DIR
+        value: /tmp/uploads

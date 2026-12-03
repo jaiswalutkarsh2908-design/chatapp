@@ -1,8 +1,26 @@
 # ChatApp
 
-A WhatsApp-style chat app with user accounts, private one-to-one messaging, an offline
-message outbox, delivery/read receipts, online status, voice and video calls (WebRTC),
-and SQLite storage.
+A WhatsApp-style chat app with user accounts and profiles, private and group messaging,
+image/file sharing, message edit/delete, emoji reactions, delivery/read receipts, online
+status, browser notifications, voice and video calls (WebRTC), and SQLite storage.
+
+Attachments are limited to 15 MB. Supported types include images, selected audio/video
+formats, PDF, and plain text. Profile photos are limited to 2 MB. Browser notifications
+work while the website is open in a browser; they are not delivered after the browser is
+closed.
+
+## Use the chat features
+
+- Both people must create accounts on the same deployed website. Search for the other
+  person's username and select the result to start a private chat.
+- Use **👥+** to create a group. Enter a group name and comma-separated usernames.
+  The group creator can add more members; members can leave from the group chat.
+- Use **📎** in a chat to attach a supported photo or file.
+- Use **⚙** to update your name, profile photo, and About text.
+- Use **Edit** or **Delete** below your own messages. Messages can be deleted for
+  everyone within 15 minutes. Tap an emoji below any message to react.
+- Allow browser notifications with **🔔**. Notifications are shown only while the
+  website remains open in a browser.
 
 ## Run locally
 
@@ -13,9 +31,10 @@ and SQLite storage.
    npm install
    ```
 
-3. Set a `JWT_SECRET` environment variable, then start the app:
+3. Set a `JWT_SECRET` environment variable, then start the app. In PowerShell:
 
    ```sh
+   $env:JWT_SECRET = "replace-with-a-long-random-secret"
    npm start
    ```
 
@@ -31,9 +50,10 @@ and SQLite storage.
 4. When deployment finishes, share the HTTPS URL provided by Render.
 
 Render's free service does not provide a persistent disk. This configuration stores the
-database at `/tmp/chat.db`, so accounts and messages may be lost when the service restarts,
-is redeployed, or its free instance is suspended. Use hosting with persistent storage if
-you need chat history to be retained.
+database at `/tmp/chat.db` and uploaded files in the service filesystem. Accounts, messages,
+groups, profile photos, and attachments may be lost when the service restarts, is redeployed,
+or its free instance is suspended. Use hosting with persistent storage if you need chat
+history and files to be retained.
 
 ## Configure calls across networks (TURN)
 
