@@ -49,15 +49,23 @@ available to the server operator; do not use it for sensitive conversations.
 ## Persistent database
 
 The app uses its local SQLite database when `DATABASE_URL` is unset. To keep accounts,
-messages, groups, and attachment metadata across restarts, set `DATABASE_URL` to a
-PostgreSQL connection string from a hosted provider. The app creates and updates its
-PostgreSQL tables on startup. Add the connection string as a secret environment variable
-in Render; do not commit it to the repository.
+messages, groups, and attachments across restarts, set `DATABASE_URL` to a PostgreSQL
+connection string from a hosted provider. The app creates and updates its PostgreSQL
+tables on startup. Add the connection string as a secret environment variable in Render;
+do not commit it to the repository. In PostgreSQL mode, attachment contents are stored
+in the database instead of the service's temporary filesystem.
 
-Switching from SQLite to PostgreSQL does not copy existing records automatically. Export
-and import any data you need before switching. Uploaded files themselves are still stored
-on the app's local filesystem, so use persistent/object storage for attachments if they
-must survive redeploys.
+Switching from SQLite to PostgreSQL does not copy existing records automatically. To copy
+an existing local `chat.db` after the hosted service has initialized its PostgreSQL schema,
+set `DATABASE_URL` locally to the same secret value used by the service, then run:
+
+```powershell
+node scripts/migrate-sqlite-to-postgres.js "C:\path\to\chat.db"
+```
+
+The migration copies records and attachment bytes in a transaction, and can be safely
+rerun. Keep the original SQLite file as a backup until you confirm the imported accounts
+and chats work.
 
 ## Free deployment on Render
 
@@ -71,7 +79,8 @@ Without `DATABASE_URL`, the free service stores SQLite at `/tmp/chat.db`; record
 lost when the service restarts, is redeployed, or its free instance is suspended. For
 persistent records, create a hosted PostgreSQL database and set `DATABASE_URL` in the
 service's environment. Check the provider's current free-tier quotas and backup policy.
-Uploads remain in `/tmp/uploads` and may still be lost after a restart or redeploy.
+PostgreSQL mode stores uploaded files in the database; without it, uploads remain in
+`/tmp/uploads` and may be lost after a restart or redeploy.
 
 The free deployment runs as one service instance and has no guaranteed concurrent-user
 capacity. It is intended for testing and small communities; reliably supporting larger

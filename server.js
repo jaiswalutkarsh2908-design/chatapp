@@ -41,7 +41,8 @@ const initializeDatabase = async () => {
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v BIGINT);
       CREATE TABLE IF NOT EXISTS groups(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, created_by BIGINT NOT NULL, created_at BIGINT NOT NULL);
       CREATE TABLE IF NOT EXISTS group_members(group_id BIGINT NOT NULL, user_id BIGINT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at BIGINT NOT NULL, PRIMARY KEY(group_id,user_id));
-      CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, owner_id BIGINT NOT NULL, filename TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, disk_name TEXT NOT NULL, created_at BIGINT NOT NULL);
+      CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, owner_id BIGINT NOT NULL, filename TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, disk_name TEXT NOT NULL, created_at BIGINT NOT NULL, data BYTEA);
+      ALTER TABLE attachments ADD COLUMN IF NOT EXISTS data BYTEA;
       CREATE TABLE IF NOT EXISTS reactions(message_id TEXT NOT NULL, user_id BIGINT NOT NULL, emoji TEXT NOT NULL, PRIMARY KEY(message_id,user_id,emoji));
       ALTER TABLE users ADD COLUMN IF NOT EXISTS about TEXT NOT NULL DEFAULT '';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id TEXT;
@@ -165,8 +166,21 @@ const saveUpload = (req, res, next) => upload.single("file")(req, res, err => {
 });
 const saveAttachment = async (file, uid) => {
   const id = crypto.randomUUID();
-  await run("INSERT INTO attachments(id,owner_id,filename,mime,size,disk_name,created_at) VALUES(?,?,?,?,?,?,?)",
-    [id, uid, String(file.originalname || "attachment").replace(/[\\/\0-\x1f\x7f]/g, "_").slice(0, 180) || "attachment", file.mimetype, file.size, file.filename, Date.now()]);
+  const filename = String(file.originalname || "attachment").replace(/[\\/\0-\x1f\x7f]/g, "_").slice(0, 180) || "attachment";
+  if (pool) {
+    try {
+      const data = await fs.promises.readFile(file.path);
+      await run("INSERT INTO attachments(id,owner_id,filename,mime,size,disk_name,created_at,data) VALUES(?,?,?,?,?,?,?,?)",
+        [id, uid, filename, file.mimetype, file.size, file.filename, Date.now(), data]);
+    } finally {
+      await fs.promises.unlink(file.path).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
+  } else {
+    await run("INSERT INTO attachments(id,owner_id,filename,mime,size,disk_name,created_at) VALUES(?,?,?,?,?,?,?)",
+      [id, uid, filename, file.mimetype, file.size, file.filename, Date.now()]);
+  }
   return id;
 };
 const cleanupUnusedAttachment = async id => {
@@ -176,9 +190,11 @@ const cleanupUnusedAttachment = async id => {
   const att = await one("SELECT disk_name FROM attachments WHERE id=?", [id]);
   if (att) {
     await run("DELETE FROM attachments WHERE id=?", [id]);
-    await fs.promises.unlink(path.join(uploadDir, att.disk_name)).catch(error => {
-      if (error.code !== "ENOENT") throw error;
-    });
+    if (!pool) {
+      await fs.promises.unlink(path.join(uploadDir, att.disk_name)).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
   }
 };
 
@@ -328,10 +344,13 @@ app.post("/api/uploads", auth, saveUpload, asyncRoute(async (req, res) => {
 app.get("/api/uploads/:id", auth, asyncRoute(async (req, res) => {
   if (!await canReadAttachment(req.params.id, req.uid)) return res.status(404).json({ error: "File not found." });
   const file = await one("SELECT * FROM attachments WHERE id=?", [req.params.id]);
-  if (!file || !fs.existsSync(path.join(uploadDir, file.disk_name))) return res.status(404).json({ error: "File is no longer available." });
+  if (!file || (pool ? !file.data : !fs.existsSync(path.join(uploadDir, file.disk_name)))) {
+    return res.status(404).json({ error: "File is no longer available." });
+  }
   res.set("X-Content-Type-Options", "nosniff");
   res.type(file.mime).set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
-  res.sendFile(path.join(uploadDir, file.disk_name));
+  if (pool) res.send(file.data);
+  else res.sendFile(path.join(uploadDir, file.disk_name));
 }));
 app.get("/api/ice", auth, (req, res) => {
   const s = [{ urls: "stun:stun.l.google.com:19302" }];
