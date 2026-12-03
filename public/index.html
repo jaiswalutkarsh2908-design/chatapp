@@ -53,6 +53,7 @@ input{font:inherit;color:var(--text)}
 .card .field input,.card .field textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
 .card .field textarea{resize:vertical;min-height:75px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:80;background:var(--text);color:var(--panel);padding:10px 16px;border-radius:10px;display:none;max-width:90vw}
+.notice{font-size:12px;line-height:1.45;color:var(--muted);margin:12px 0 0}
 #net{padding:6px 12px;font-size:13px;text-align:center;background:var(--warn);color:var(--warnt);display:none}
 #empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px}
 #back{display:none}
@@ -93,6 +94,7 @@ input{font:inherit;color:var(--text)}
   <div id="err"></div>
   <button id="go" style="width:100%">Login</button>
   <p style="font-size:14px;color:var(--muted)"><a href="#" id="sw" style="color:var(--accent)">Create a new account</a></p>
+  <p class="notice">Messages and files are stored by this service and are not end-to-end encrypted. Do not share sensitive information.</p>
 </div></div>
 
 <div class="ov" id="call"><div class="card">

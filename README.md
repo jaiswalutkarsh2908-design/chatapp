@@ -9,6 +9,9 @@ formats, PDF, and plain text. Profile photos are limited to 2 MB. Browser notifi
 work while the website is open in a browser; they are not delivered after the browser is
 closed.
 
+This app does not provide WhatsApp's end-to-end encryption. Messages and files are
+available to the server operator; do not use it for sensitive conversations.
+
 ## Use the chat features
 
 - Both people must create accounts on the same deployed website. Search for the other
